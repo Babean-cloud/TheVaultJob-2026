@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>LQR 推导（直道巡线）</title>
+<script>
+  window.MathJax = { tex: { inlineMath: [['$', '$']], displayMath: [['$$', '$$']] } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<style>
+  body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; max-width: 820px; margin: 24px auto; padding: 0 16px; line-height: 1.7; color: #222; }
+  h1 { font-size: 22px; } h2 { font-size: 18px; margin-top: 28px; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+  code { background: #f4f4f4; padding: 1px 4px; border-radius: 3px; }
+  table { border-collapse: collapse; margin: 10px 0; } td, th { border: 1px solid #ccc; padding: 4px 10px; }
+  .note { color: #555; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>LQR 推导：直道巡线（hardcode.ino 第 455 行）</h1>
+
+<h2>1. 状态空间模型</h2>
+<p>状态：横向偏移 $y$（mm）、车头与胶带夹角 $\theta$（rad）；输入：转向角速度 $\omega$（rad/s）；$v$ 为当前车速。</p>
+$$
+x=\begin{bmatrix} y\\ \theta \end{bmatrix},\qquad u=\omega,\qquad
+\dot x = Ax+Bu,\qquad
+A=\begin{bmatrix} 0 & v\\ 0 & 0 \end{bmatrix},\quad
+B=\begin{bmatrix} 0\\ 1 \end{bmatrix}
+$$
+<p class="note">即 $\dot y = v\,\theta$，$\dot\theta=\omega$（小角度近似）。</p>
+
+<h2>2. 代价函数</h2>
+$$
+J=\int_0^\infty \left( x^{\mathsf T} Q\,x + u^{\mathsf T} R\,u \right) dt,
+\qquad
+Q=\begin{bmatrix} q & 0\\ 0 & 0 \end{bmatrix},\qquad R = 1
+$$
+<p class="note">只惩罚横向偏移 $y$；只有 $q/R$ 的比值有意义，所以取 $R=1$。</p>
+
+<h2>3. 代数 Riccati 方程</h2>
+$$
+A^{\mathsf T}P + PA - PBR^{-1}B^{\mathsf T}P + Q = 0,
+\qquad
+P=\begin{bmatrix} p_{11} & p_{12}\\ p_{12} & p_{22} \end{bmatrix}
+$$
+<p>展开：</p>
+$$
+PA=\begin{bmatrix} 0 & v\,p_{11}\\ 0 & v\,p_{12} \end{bmatrix},\qquad
+A^{\mathsf T}P=\begin{bmatrix} 0 & 0\\ v\,p_{11} & v\,p_{12} \end{bmatrix},\qquad
+PBB^{\mathsf T}P=\begin{bmatrix} p_{12}^2 & p_{12}p_{22}\\ p_{12}p_{22} & p_{22}^2 \end{bmatrix}
+$$
+$$
+\begin{bmatrix}
+q - p_{12}^2 & v\,p_{11}-p_{12}p_{22}\\
+v\,p_{11}-p_{12}p_{22} & 2v\,p_{12}-p_{22}^2
+\end{bmatrix}
+=\begin{bmatrix} 0 & 0\\ 0 & 0 \end{bmatrix}
+$$
+<p>逐项解出（取正定解）：</p>
+$$
+p_{12}=\sqrt{q},\qquad
+p_{22}=\sqrt{2v\sqrt{q}},\qquad
+p_{11}=\frac{p_{12}\,p_{22}}{v}
+$$
+
+<h2>4. 最优反馈增益 $K$</h2>
+$$
+K = R^{-1}B^{\mathsf T}P = \begin{bmatrix} 0 & 1 \end{bmatrix} P
+=\begin{bmatrix} p_{12} & p_{22} \end{bmatrix}
+=\begin{bmatrix} \sqrt{q} & \sqrt{2v\sqrt{q}} \end{bmatrix}
+$$
+$$
+u=-Kx \quad\Longrightarrow\quad
+\omega = -\sqrt{q}\;y \;-\; \sqrt{2v\sqrt{q}}\;\theta
+$$
+
+<h2>5. 闭环极点：用 $\omega_n$ 选 $q$</h2>
+$$
+A-BK=\begin{bmatrix} 0 & v\\ -k_1 & -k_2 \end{bmatrix},\qquad
+\det\!\big(sI-(A-BK)\big)= s^2 + k_2\,s + v\,k_1 = 0
+$$
+<p>与标准二阶系统 $s^2+2\zeta\omega_n s+\omega_n^2=0$ 对照：</p>
+$$
+\omega_n^2 = v\sqrt{q}\;\;\Longrightarrow\;\; q=\frac{\omega_n^4}{v^2}
+$$
+$$
+k_1=\sqrt{q}=\frac{\omega_n^2}{v},\qquad
+k_2=\sqrt{2v\sqrt{q}}=\sqrt{2}\,\omega_n,\qquad
+2\zeta\omega_n=\sqrt{2}\,\omega_n \;\Longrightarrow\; \zeta=\frac{1}{\sqrt 2}\approx 0.707
+$$
+$$
+\boxed{\,K=\begin{bmatrix} \dfrac{\omega_n^2}{v} & \sqrt{2}\,\omega_n \end{bmatrix},\qquad
+Q=\begin{bmatrix} \dfrac{\omega_n^4}{v^2} & 0\\ 0 & 0 \end{bmatrix},\qquad R=1\,}
+$$
+<p>代码第 455 行：<code>wCmd = −(wn*wn/vm)*(yHat − yT) − 1.414f*wn*th;</code></p>
+
+<h2>6. 数值（$v=1000$ mm/s，$\omega_n=7$ rad/s，菜单 WN×10 = 70）</h2>
+$$
+Q=\begin{bmatrix} 0.0024 & 0\\ 0 & 0 \end{bmatrix},\qquad R=1,\qquad
+K=\begin{bmatrix} 0.049 & 9.9 \end{bmatrix},\qquad
+s_{1,2} = -4.95 \pm 4.95\,j
+$$
+<table>
+<tr><th>量</th><th>公式</th><th>数值</th><th>代码</th></tr>
+<tr><td>$\omega_n$</td><td>调参旋钮</td><td>7 rad/s</td><td>菜单 WN×10</td></tr>
+<tr><td>$q$</td><td>$\omega_n^4/v^2$</td><td>0.0024 mm$^{-2}$</td><td>隐含</td></tr>
+<tr><td>$k_1$</td><td>$\omega_n^2/v$</td><td>0.049 (rad/s)/mm</td><td><code>wn*wn/vm</code></td></tr>
+<tr><td>$k_2$</td><td>$\sqrt2\,\omega_n$</td><td>9.9 s$^{-1}$</td><td><code>1.414f*wn</code></td></tr>
+<tr><td>$\zeta$</td><td>$1/\sqrt2$</td><td>0.707</td><td>自动得出</td></tr>
+<tr><td>$v$</td><td>当前车速</td><td>实时</td><td><code>vm = max(vCmd,150)</code></td></tr>
+</table>
+
+<h2>7. 为什么程序里没有求解过程</h2>
+<ul>
+<li>两状态模型的 Riccati 方程有<b>解析解</b>（第 3 节），程序每个控制周期把当前车速 $v$ 代入 $K$ 的公式即可，不需要数值求解器。</li>
+<li>$q=\omega_n^4/v^2$ 随车速变化，$K$ 也随车速实时重算（增益调度）。闭环极点因此不随车速变：始终 $\omega_n=7$，$\zeta=0.707$。</li>
+<li>直观含义：$1/\sqrt{q}=v/\omega_n^2\approx 20$ mm —— 偏 20 mm 和打 1 rad/s 方向“一样贵”。</li>
+</ul>
+</body>
+</html>

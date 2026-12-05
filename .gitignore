@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets / machine-specific settings (the MiniArm reads its serial port etc. from .env)
+.env
+
+# Car simulator build output (rebuilt by sim_run.py) and generated map (rebuilt by sim_map.py)
+cars/race_hardcode/sim/sim_build/
+cars/race_hardcode/sim/sim_map.bin
+
+# Camera pictures and per-camera lens calibration written by the arm program
+miniarm/out/*.jpg
+miniarm/out/lens*.json
+miniarm/out/last_pose.json
