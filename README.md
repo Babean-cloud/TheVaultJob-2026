@@ -3,7 +3,6 @@
 **🥈 2nd place** in *The Vault Job*, the December 2026 robotics challenge of SUTD's
 **30.529 Mechanics & Mechanisms** and **30.530 Modelling & Control**
 (Master of Technology and Design (MTD), Robotics & Automation).
-Team: **Huang Kexiang** & **He Zicheng**
 
 A camera-guided robot arm finds the balls and loads them into a vault. Two small robot cars then tow the vault
 through a maze, side by side.
