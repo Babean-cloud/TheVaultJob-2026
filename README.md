@@ -20,7 +20,7 @@ balls it found, with each position in the arm's base frame (mm).</sub></td>
 | Part | Highlights |
 |---|---|
 | **Arm** | Finds every ball with the camera: no positions typed in, 7/7 grasps after calibration, scan time 26.7 s → 15.8 s |
-| **Cars** | LQR line following; the two cars finish within 0.1 s of each other; lap time 35.7 s → **20.34 s** in one morning |
+| **Cars** | LQR line following; the two cars finish about 0.1 s apart; lap time 35.7 s → **20.34 s** in one morning |
 | **Tools** | A simulator that runs the *unchanged* car firmware, black-box logs on both cars, an offline self-test for the arm |
 
 **Contents:** [The challenge](#the-challenge) · [MiniArm](#miniarm-vision-guided-pick-and-place) ·
@@ -55,7 +55,7 @@ flowchart LR
 |---|---|
 | Pick a ball / place it in the vault | 5 / 2 each, up to 3 balls |
 | Bump to start · music · flashing LEDs | 7 · 6 · 5 |
-| Clear the maze | 5, +3 per item in the vault |
+| Clear the maze | 5 / 8 / 11 with 1 / 2 / 3 items in the vault |
 | Style: LQR controller (code shown to the judges) | +5 |
 | Style: pick and place a **special object** (announced on race day) and drive it home | +10 |
 | Ball drops out of the vault | −5 each |
