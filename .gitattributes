@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# GitHub language bar: the vault CAD is Onshape FeatureScript (.fs), not F#; docs are not code
+*.fs linguist-detectable=false
+cars/docs/** linguist-documentation

@@ -36,11 +36,9 @@ the **M-maze** (the "break-in", with the robot arm in its middle) and the **C-ma
 
 ```mermaid
 flowchart LR
-    A["Arm finds and picks<br/>3 balls + special object"] --> B["Loads them into the vault<br/>hitched to both cars"]
-    B --> C["Bump to start:<br/>music + LEDs on"]
-    C --> D["Both cars tow the vault<br/>through the M-maze"]
-    D --> E["Red sections:<br/>change lanes"]
-    E --> F["C-maze to the safehouse,<br/>bump the wall, stop"]
+    A["Arm loads the vault<br/>3 balls + special object"] --> C["Bump to start<br/>music + LEDs"]
+    C --> D["Tow through the M-maze<br/>change lanes on red"]
+    D --> F["C-maze to the safehouse<br/>bump the wall, stop"]
 ```
 
 - **The lap clock starts the moment the arm moves.**
@@ -81,11 +79,9 @@ number has a note saying where it was measured.
 ```mermaid
 flowchart LR
     S["Scan<br/>3 measured views"] --> L["Locate<br/>ArUco pose + colour"]
-    L --> P["Plan<br/>tilt and depth inside servo limits"]
+    L --> P["Plan<br/>tilt + grasp depth"]
     P --> C["Correct<br/>measured tip error"]
     C --> M["Move<br/>joint-space ramps"]
-    M --> V(("vault"))
-    L -. "pose off by > 30 mm" .-> X["Stop: arm not where it was told"]
 ```
 
 1. **Scan.** The arm turns to 3 views chosen from *measured* camera poses: it sags about 8° more than the kinematic
@@ -162,7 +158,7 @@ The two cars run mirror images of the same program: car 1 follows the **left** e
   interpolate the edge position at the 500 crossing.
 - **Control:** kinematic unicycle model → lateral-error dynamics → **LQR**, which for this model is exactly a PD law
   (gains from the Riccati equation in closed form, ω_n = 7, ζ = 0.707). A **gyro + edge observer** (bandwidth 15)
-  estimates lateral offset and heading. Derivation: [`cars/docs/LQR推导.html`](cars/docs/LQR推导.html).
+  estimates lateral offset and heading. Derivation: [`cars/docs/LQR推导.md`](cars/docs/LQR推导.md) (Chinese, with an English summary).
 - **Corners:** a state machine. *Inner corners* (all black) → ramp search outward until the edge is found twice in a row.
   *Outer corners* (tape ends) → a **TURN** state: turn on the spot, ignore readings for the first 45°, hand back to LQR
   as soon as any edge appears after 80°, creep forward 25 mm if nothing is there, and stop at 150°.
