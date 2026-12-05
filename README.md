@@ -1,42 +1,57 @@
 # The Vault Job: a vision-guided robot arm + two line-following cars
 
-**2nd place** in *The Vault Job*, the December 2026 robotics challenge of SUTD's
+**🥈 2nd place** in *The Vault Job*, the December 2026 robotics challenge of SUTD's
 **30.529 Mechanics & Mechanisms** and **30.530 Modelling & Control**
 (Master of Technology and Design (MTD), Robotics & Automation).
-
 Team: **Huang Kexiang** & **He Zicheng**
 
-A robot arm loads balls into a vault, and two small robot cars tow that vault through a maze, side by side.
+A camera-guided robot arm finds the balls and loads them into a vault. Two small robot cars then tow the vault
+through a maze, side by side.
 
-| Subsystem | Hardware | Main ideas |
-|---|---|---|
-| [MiniArm](#miniarm-vision-guided-pick-and-place) | 5-servo arm, USB camera on the gripper, ArUco sheet | ArUco pose with outlier rejection, colour detection, multi-view scan, measured tip-error correction, joint-space trajectories |
-| [Cars](#cars-two-line-followers-that-must-stay-together) | 2 × Pololu 3pi+ 32U4 (5 line sensors, gyro, encoders) | Edge following with LQR + observer, corner state machine, shared time table, a desktop simulator |
-| [Vault](vault/HJM_Vault.fs) | Our own 3D-printed vault | Parametric Onshape FeatureScript |
+<table>
+<tr>
+<td width="38%"><img src="media/track_photo.jpg" alt="The race track: black tape maze with red lane-change sections, blue corner squares, the ArUco sheet for the arm and the yellow safehouse"></td>
+<td width="62%"><img src="media/arm_camera_balls.jpg" alt="Gripper camera view: ArUco markers outlined in green, three yellow balls outlined in magenta with their positions in mm"><br>
+<sub><b>What the arm sees.</b> Green: ArUco markers used to compute the camera pose from this one picture. Magenta: the
+balls it found, with each position in the arm's base frame (mm).</sub></td>
+</tr>
+</table>
+
+| Part | Highlights |
+|---|---|
+| **Arm** | Finds every ball with the camera: no positions typed in, 7/7 grasps after calibration, scan time 26.7 s → 15.8 s |
+| **Cars** | LQR line following; the two cars finish within 0.1 s of each other; lap time 35.7 s → **20.34 s** in one morning |
+| **Tools** | A simulator that runs the *unchanged* car firmware, black-box logs on both cars, an offline self-test for the arm |
+
+**Contents:** [The challenge](#the-challenge) · [MiniArm](#miniarm-vision-guided-pick-and-place) ·
+[Cars](#cars-two-line-followers-that-must-stay-together) · [Repository layout](#repository-layout) ·
+[How we worked](#how-we-worked)
 
 ---
 
 ## The challenge
 
-*Fast & Furious: The Vault Job* (race day 4 Dec 2026) is a heist story. The track is drawn after the SUTD logo,
-which looks like a maze. It has two parts:
+*Fast & Furious: The Vault Job* (race day 4 Dec 2026) is a heist story. The track is drawn after the SUTD logo:
+the **M-maze** (the "break-in", with the robot arm in its middle) and the **C-maze** (the "getaway", ending at the safehouse).
 
-- the **M-maze**, the "break-in", with the robot arm in its middle;
-- the **C-maze**, the "getaway", ending at the safehouse.
+```mermaid
+flowchart LR
+    A["Arm finds and picks<br/>3 balls + special object"] --> B["Loads them into the vault<br/>hitched to both cars"]
+    B --> C["Bump to start:<br/>music + LEDs on"]
+    C --> D["Both cars tow the vault<br/>through the M-maze"]
+    D --> E["Red sections:<br/>change lanes"]
+    E --> F["C-maze to the safehouse,<br/>bump the wall, stop"]
+```
 
-**How a lap runs**
+- **The lap clock starts the moment the arm moves.**
+- The cars tow the vault *in tandem*. Each car–vault connection is at most **15 cm**, so neither car can get ahead.
+- Red tape forces a lane change: inner to outer lane in the M-maze, outer to inner in the C-maze.
 
-1. **Load.** Balls sit on 25 mm tees at random spots in front of the arm. The arm picks them up and puts them into the
-   vault, which is already hitched to the two cars. **The lap clock starts the moment the arm moves.**
-2. **Launch.** A bump on each car's left bump sensor starts it. The car then has to drive, play music the whole way,
-   and flash its LEDs.
-3. **Haul.** The two cars leave the start side by side, one per lane. They tow the vault *in tandem*: each car–vault
-   connection is at most **15 cm**, so neither car can get ahead of the other. They follow the black tape through both
-   mazes with right-angle corners all the way.
-4. **Redirect.** Sections of red tape force a lane change: inner to outer lane in the M-maze, outer to inner in the C-maze.
-5. **Escape.** Both cars bring the vault to the safehouse and stop when they bump the finish wall.
+<p align="center"><img src="media/track_routes.jpg" width="640" alt="Track diagram with car 1's route in orange and car 2's in pink, blue corner squares numbered"><br>
+<sub>The track as we drew it for planning: car 1's route in orange, car 2's in pink, blue corner markers numbered.</sub></p>
 
-**Rules and scoring (per lap, best lap of each 3-minute attempt; final result = average of two attempts)**
+<details>
+<summary><b>Rules and scoring</b> (per lap; best lap of each 3-minute attempt; final result = average of two attempts)</summary>
 
 | What | Points |
 |---|---|
@@ -49,9 +64,12 @@ which looks like a maze. It has two parts:
 | Arm hard-coded to ball positions | −4 per ball |
 | Robot leaves the track | redo that part of the maze, the clock keeps running |
 
-A full lap is worth 50 points, and 65 with all style points. Ties are broken by the fastest lap. The briefing allowed
-typing each ball's position into the arm by hand. **We found the balls with the gripper camera instead**, so the arm
-needed no input other than "start". The cars use LQR, play music and flash LEDs, so every style point was in reach.
+A full lap is worth 50 points, and 65 with all style points. Ties are broken by the fastest lap.
+</details>
+
+The briefing allowed typing each ball's position into the arm by hand. **We found the balls with the gripper camera
+instead**, so the arm needed no input other than "start". The cars use LQR, play music and flash LEDs, so every
+style point was in reach.
 
 ---
 
@@ -60,7 +78,15 @@ needed no input other than "start". The cars use LQR, play music and flash LEDs,
 Code: [`miniarm/app/vault_2d.py`](miniarm/app/vault_2d.py) (race version). Comments are in Chinese; every tuned
 number has a note saying where it was measured.
 
-**Pipeline**
+```mermaid
+flowchart LR
+    S["Scan<br/>3 measured views"] --> L["Locate<br/>ArUco pose + colour"]
+    L --> P["Plan<br/>tilt and depth inside servo limits"]
+    P --> C["Correct<br/>measured tip error"]
+    C --> M["Move<br/>joint-space ramps"]
+    M --> V(("vault"))
+    L -. "pose off by > 30 mm" .-> X["Stop: arm not where it was told"]
+```
 
 1. **Scan.** The arm turns to 3 views chosen from *measured* camera poses: it sags about 8° more than the kinematic
    model, so the views were picked to cover the whole reachable sheet with the real poses. Scanning stops as soon
@@ -71,15 +97,21 @@ number has a note saying where it was measured.
    Ball centres are found by HSV masking and projected onto the plane at stand height. Detections from different views
    within 14 mm of each other are merged.
 3. **Plan.** For each ball, the planner searches gripper tilt and grasp depth so that every intermediate step stays
-   inside the servo limits with margin. Hard cases have their own handling:
-   - **far balls** are grasped with the fingertips, pulling the tip-error correction back by up to 16 mm;
-   - **near balls** tilt the gripper inwards (down to −40°) and shift the high waypoint outwards so the elbow stays in range.
+   inside the servo limits with margin. **Far balls** are grasped with the fingertips. For **near balls**, the
+   gripper tilts inwards (down to −40°) and the high waypoint moves outwards, which keeps the elbow in range.
 4. **Correct.** A short on-site calibration (`calib`) measures how far the fingertip actually lands from the commanded
    point at several radii. The table is interpolated at run time.
 5. **Move.** Joint-space velocity ramps with a 90°/s peak (the driver tops out near 95°/s); the gripper opens and closes
    *during* the swing instead of after it. Transfers go up to a safe height, swing, then drop into the vault.
-6. **Special object.** Its shape was kept secret until race day (it was a small yellow tyre); we only knew it would be the same colour as the balls, so it is found by colour and area. It is grasped just above its
-   25 mm post and released with the gripper fully open.
+
+<table>
+<tr>
+<td width="50%"><img src="media/arm_camera_tyre.jpg" alt="Gripper camera view of the race-day special object, a small yellow tyre, outlined in magenta"></td>
+<td><b>The special object.</b> Its shape was kept secret until race day. We only knew it would be the same colour
+as the balls, so the program looks for it by colour and area, not by shape. On the day it was a small yellow tyre on a
+25 mm post. The arm grasps it just above the post and releases it with the gripper fully open.</td>
+</tr>
+</table>
 
 **Measured on the real arm**
 
@@ -88,14 +120,18 @@ number has a note saying where it was measured.
 - Scanning for all 3 balls: **26.7 s → 15.8 s** (fewer, better-chosen views; stop once 3 balls are seen).
 - Picking and dropping 3 balls: about **25 s**.
 
-**Things the real arm taught us** (all found from logs and photos, then fixed one at a time):
+**Things the real arm taught us** (each found in a log or photo, then fixed one at a time)
+
 - The camera pose sags 8° and sits 19 mm lower than the model at the main viewing pose, which cut far balls off the
   image. Viewing poses are now chosen from real marker-derived poses.
 - A picture over USB-serial takes 3.5–4.4 s, so the number of views matters more than the speed of motion.
 - The arm's wooden base plate has nearly the same HSV as a pale-yellow object; a wide colour range "found" it.
 
-**Run** (inside the course's `30529-miniarm` project, which provides `scaffold/` and `app/markers_2d.py`; those
-are course code and not included here):
+<details>
+<summary><b>How to run</b></summary>
+
+Run inside the course's `30529-miniarm` project. That project provides `scaffold/` and `app/markers_2d.py`, which
+are course code and not included here.
 
 ```
 python -m app.vault_2d test                      # offline self-test, no camera or arm needed
@@ -105,13 +141,17 @@ python -m app.click_2d                           # live camera window: click any
 
 `app/forward_kinematics.py`, `inverse_kinematics.py`, `jacobian_jog.py` and `camera.py` are our solutions to the
 course labs (FK, IK, Jacobian jog, camera), which the race program builds on.
+</details>
 
 ---
 
 ## Cars: two line-followers that must stay together
 
-There are two programs: a detection-based one that reads every corner from the sensors, and a faster route-table
-version built on top of it.
+Hardware: 2 × Pololu 3pi+ 32U4 (5 reflectance sensors, gyro, wheel encoders, bump sensors, buzzer, LEDs).
+There are two programs: a **detection version** that reads every corner from the sensors, and a faster
+**route-table version** built on top of it.
+
+<p align="center"><img src="media/lap_time_progression.png" width="760" alt="Line chart: car 1 lap time falls from 35.7 s on the survey lap to 20.34 s at time scale 66 percent; dashed reference line at 22.1 s for the detection version"></p>
 
 ### 1. Detection version: [`cars/stable/`](cars/stable)
 
@@ -126,12 +166,12 @@ The two cars run mirror images of the same program: car 1 follows the **left** e
 - **Corners:** a state machine. *Inner corners* (all black) → ramp search outward until the edge is found twice in a row.
   *Outer corners* (tape ends) → a **TURN** state: turn on the spot, ignore readings for the first 45°, hand back to LQR
   as soon as any edge appears after 80°, creep forward 25 mm if nothing is there, and stop at 150°.
-- **Frames and lane changes:** the blue boxes and the yellow safehouse frame read like floor, but are always followed by a known pattern; car 2 switches
-  to "red has priority" mode to follow the two red redirect sections, which move it to the other lane.
+- **Frames and lane changes:** the blue boxes and the yellow safehouse frame read like floor, but are always followed
+  by a known pattern. Car 2 switches to "red has priority" mode to follow the two red sections into the other lane.
 - **Finishing together:** each car counts its corners to know when it is in the final stretch, and a second-half
   speed (BASE2) lines the two cars up in time.
 - **Tooling:** an on-car menu stored in EEPROM, a black-box log (press A on the STOP screen to dump the last
-  2.4 s over serial), gyro heading in the log, music and LEDs (both scored).
+  2.4 s over serial, gyro heading included), music and LEDs.
 
 ### 2. Route-table version: [`cars/race_hardcode/`](cars/race_hardcode)
 
@@ -139,13 +179,21 @@ Built to go faster. Both cars share one sketch (`#define CAR 1/2`). The route is
 "drive straight about L[k] mm, then turn by a given angle", and each corner has a detection type. LQR still holds the
 line, and one shared **time table** makes both cars reach their k-th corner at the same moment, so they stay level.
 
+<p align="center"><img src="media/sim_car1_race_speed.png" width="680" alt="Simulated path of car 1 drawn in orange over the track map, following the tape through all corners"></p>
+
+The simulator compiles the **unchanged** Arduino code against mock Pololu headers and drives the cars over a sensor
+map made from the track drawing. At race settings it predicted 20.5 s for car 1, and the real car ran 20.34 s.
+
+<details>
+<summary><b>Details of the route-table version</b></summary>
+
 - **Survey lap first.** With the time scale off and a low top speed, the car drives the route and prints the measured
   segment lengths, which go back into the table. This replaced the lengths estimated from the track drawing.
 - **Corner detection only inside a window** before L[k]:
   - **BLUE**: a light reading between two black ones (the small blue square on the corner), seen twice in a row.
   - **EDGE**: the car rides the turn-side edge, and that side's outer sensor goes white (< 300), then black (≥ 800).
-  - **RED** (car 2's red redirect sections): four red readings in a row. The car turns part of the angle, crosses the diagonal until
-    it meets the tape again, then turns the rest.
+  - **RED** (car 2's lane changes): four red readings in a row. The car turns part of the angle, crosses the diagonal
+    until it meets the tape again, then turns the rest.
   - **END**: drive to the wall and stop on the first bump.
 
   Once a corner is seen, the car drives PRE mm more and turns. If nothing is seen by L[k] plus a margin, it turns
@@ -162,12 +210,12 @@ line, and one shared **time table** makes both cars reach their k-th corner at t
   linked: 28 582 → 27 024 bytes.
 - [`plan_times.py`](cars/race_hardcode/plan_times.py) builds the time table from both routes. `TSCL` on the car's menu
   scales the whole table (100 = as planned, 66 = 34 % faster).
-- [`sim/`](cars/race_hardcode/sim) compiles the **unchanged** Arduino code against mock Pololu headers and drives
-  both cars over a sensor map made from the track drawing. Sensor noise, motor lag and gyro/encoder scale errors can be
-  injected; `sim_sweep.sh` runs a robustness sweep. The simulator caught several bugs before they reached the car, and
+- [`sim/`](cars/race_hardcode/sim): sensor noise, motor lag and gyro/encoder scale errors can be injected, and
+  `sim_sweep.sh` runs a robustness sweep. The simulator caught several bugs before they reached the car. It also
   showed that a stiffer controller (ω_n 10–13) oscillates once motor lag is added, so ω_n stayed at 7.
 - [`实测/`](cars/race_hardcode/实测) holds 46 real black-box logs (survey laps, speed-up steps, two-car runs).
   File names give the setting and the outcome (全过 = full lap OK, 失败 = failed, 丢线 = lost the line).
+</details>
 
 ### The two versions side by side
 
@@ -182,8 +230,10 @@ line, and one shared **time table** makes both cars reach their k-th corner at t
 | Tuning knobs (on-car menu) | BASE, BASE2, SLOW, CORNER, WN, GAIN, GAP, TARGET, BUMP, FIN | TSCL, VMAX, ACC, VAPP, WIN, TURNW, RIDE, PRE, per-corner TRIM |
 | Strength | Needs no map; tolerant of where the car starts | Faster, and the two cars stay level corner by corner |
 | Weakness | Top speed held to about 140–150 by false bump triggers | Depends on measured lengths and the gyro; needs a survey lap |
+| **Best full lap** | **22.1 s** (car 1, 11-29 lab) | **20.34 s / 20.45 s** (both cars together, TSCL 66) |
 
-### Best measured results
+<details>
+<summary><b>All measured runs</b></summary>
 
 **Detection version** (lab, both cars full course, the two cars' times matched with BASE2):
 
@@ -206,8 +256,7 @@ are both cars running side by side):
 | Speed-up 8 | TSCL 60 | 18.67 s, 0 misses (table: 18.68 s) | 4 misses, finished but did not stop at the wall |
 
 Going from 35.7 s to 20.3 s took one morning, one menu change per run, with a black-box log read after every run.
-
-### Docs
+</details>
 
 The full engineering log is in [`cars/docs/版本记录.txt`](cars/docs/版本记录.txt) (Chinese), and the design write-up is
 in [`cars/docs/方案讲解_2D小车.md`](cars/docs/方案讲解_2D小车.md) (Chinese, with self-test questions at the end).
@@ -220,9 +269,10 @@ in [`cars/docs/方案讲解_2D小车.md`](cars/docs/方案讲解_2D小车.md) (C
 miniarm/app/        arm program (race version) + our lab solutions it depends on
 miniarm/out/        on-site tip-error calibration table
 cars/stable/        detection-based line followers (car1 / car2)
-cars/race_hardcode/ route-table version, time-table planner, simulator, real logs, track pictures
+cars/race_hardcode/ route-table version, time-table planner, simulator, real logs
 cars/docs/          design write-up, LQR derivation, version history (Chinese)
-vault/              Onshape FeatureScript of the vault
+vault/              Onshape FeatureScript of our vault
+media/              pictures used in this README
 ```
 
 ## How we worked
